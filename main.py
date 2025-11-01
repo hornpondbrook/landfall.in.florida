@@ -9,13 +9,32 @@ from rtree import index
 hurdat2_path = "data/hurdat2-1851-2024-040425.txt"
 florida_shoreline_path = "data/Florida_Shoreline_(1_to_12%2C000_Scale).geojson"
 landfall_output_path = "data/landfall_output.txt"
+builtin_landfall_output_path = "data/builtin_landfall_output.txt"
 
 start_year = 1900
 
+def create_spatial_index(polygons):
+    idx = index.Index()
+    for i, polygon in enumerate(polygons):
+        bounds = polygon.bounds
+        idx.insert(i, bounds)
+    return idx
+
+def spatial_index_check(point, polygons, spatial_index):
+    # Fast bounding box check first
+    possible_indices = list(spatial_index.intersection((point.x, point.y, point.x, point.y)))
+    
+    # Only check actual polygons for candidates
+    for i in possible_indices:
+        if point.within(polygons[i]):
+            return (True, polygons[i])
+    return (False, None)
+
 class HurricaneData:
-  def __init__(self, date, time, status, lat, lon, max_wind_speed):
+  def __init__(self, date, time, rid, status, lat, lon, max_wind_speed):
     self.date = date
     self.time = time
+    self.rid = rid
     self.status = status
     self.lat = float(lat[:-1]) if lat[-1] == "N" else -1 * float(lat[:-1])
     self.lon = float(lon[:-1]) if lon[-1] == "E" else -1 * float(lon[:-1])
@@ -61,7 +80,6 @@ class Landfall:
   def __str__(self):
     return f"{self.name}, {self.year}, {self.date}, {self.time}, {self.max_wind_speed}, {self.lat} {self.lon}"
 
-
 def get_hurricane_data():
   result = []
 
@@ -79,7 +97,7 @@ def get_hurricane_data():
           else:
             current_hurricane_header = None
         elif current_hurricane_header is not None:
-            current_hurricane_header.data_list.append(HurricaneData(row[0].strip(), row[1].strip(), row[3].strip(), row[4].strip(), row[5].strip(), row[6].strip()))
+            current_hurricane_header.data_list.append(HurricaneData(row[0].strip(), row[1].strip(), row[2].strip(), row[3].strip(), row[4].strip(), row[5].strip(), row[6].strip()))
     
     return result
   except FileNotFoundError:
@@ -96,23 +114,6 @@ def get_florida_data():
     print(f"Error: The file '{florida_shoreline_path}' was not found")
   except Exception as e:
     print(f"Error: {e}")
-
-def create_spatial_index(polygons):
-    idx = index.Index()
-    for i, polygon in enumerate(polygons):
-        bounds = polygon.bounds
-        idx.insert(i, bounds)
-    return idx
-
-def spatial_index_check(point, polygons, spatial_index):
-    # Fast bounding box check first
-    possible_indices = list(spatial_index.intersection((point.x, point.y, point.x, point.y)))
-    
-    # Only check actual polygons for candidates
-    for i in possible_indices:
-        if point.within(polygons[i]):
-            return (True, polygons[i])
-    return (False, None)
   
 def get_landfall(hurricane, start_point, end_point, polygon):
     line = LineString([start_point.point, end_point.point])
@@ -180,6 +181,29 @@ def save_landfall_data(landfall_list, output_path):
   except Exception as e:
     print(f"Error: {e}")
 
+def save_builtin_hurricane_data(hurricane_list, florida_polygons, output_path):
+  builtin_landfall_list = []
+
+  florida_bounding_box = florida_polygons.total_bounds
+
+  for hurricane in hurricane_list:
+    for data in hurricane.data_list:
+      if data.is_hurricane() and data.rid == "L":
+        if not (florida_bounding_box[0] <= data.lon <= florida_bounding_box[2] and
+                florida_bounding_box[1] <= data.lat <= florida_bounding_box[3]):
+          continue
+
+        landfall = Landfall(
+          hurricane.name, hurricane.year, 
+          data.date, data.time, 
+          data.lat, data.lon,
+          data.max_wind_speed,
+          None, None,
+          None)
+        builtin_landfall_list.append(landfall)
+
+  save_landfall_data(builtin_landfall_list, output_path)
+
 def main():
      
   start_time = time.time()
@@ -198,6 +222,7 @@ def main():
   print(f"Processed {len(landfall_list)} landfall detections in {end_time - start_time:.2f} seconds.")
 
   save_landfall_data(landfall_list, landfall_output_path)
+  save_builtin_hurricane_data(hurricane_list, florida_polygons, builtin_landfall_output_path)
 
 if __name__ == "__main__":
   main()
