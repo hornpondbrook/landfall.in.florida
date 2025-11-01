@@ -12,6 +12,7 @@ landfall_output_path = "data/landfall_output.txt"
 builtin_landfall_output_path = "data/builtin_landfall_output.txt"
 
 start_year = 1900
+spatial_index = None
 
 def create_spatial_index(polygons):
     idx = index.Index()
@@ -27,6 +28,16 @@ def spatial_index_check(point, polygons, spatial_index):
     # Only check actual polygons for candidates
     for i in possible_indices:
         if point.within(polygons[i]):
+            return (True, polygons[i])
+    return (False, None)
+
+def spatial_index_check_line(line, polygons, spatial_index):
+    # Fast bounding box check first
+    possible_indices = list(spatial_index.intersection(line.bounds))
+    
+    # Only check actual polygons for candidates
+    for i in possible_indices:
+        if line.intersects(polygons[i]):
             return (True, polygons[i])
     return (False, None)
 
@@ -78,7 +89,7 @@ class Landfall:
     self.polygon = polygon
 
   def __str__(self):
-    return f"{self.name}, {self.year}, {self.date}, {self.time}, {self.max_wind_speed}, {self.lat} {self.lon}"
+    return f"{self.name}, {self.year}, {self.date}, {self.time}, {self.max_wind_speed}, {self.lat} {self.lon}   {self.start_point} {self.end_point}"
 
 def get_hurricane_data():
   result = []
@@ -151,10 +162,8 @@ def get_landfall(hurricane, start_point, end_point, polygon):
       
     return None
 
-def get_landfall_data(florida_polygons, hurricane_list):
+def get_landfall_data(florida_polygons, hurricane_list, spatial_index):
   landfall_list = []
-
-  spatial_index = create_spatial_index(florida_polygons)
 
   for hurricane in hurricane_list:
     data_list = hurricane.data_list
@@ -169,6 +178,25 @@ def get_landfall_data(florida_polygons, hurricane_list):
           landfall = get_landfall(hurricane, start_point, end_point, polygon)
           if landfall is not None:
             landfall_list.append(landfall)              
+
+  return landfall_list
+
+def get_landfall_data_2(florida_polygons, hurricane_list, spatial_index):
+  landfall_list = []
+
+  for hurricane in hurricane_list:
+    data_list = hurricane.data_list
+    for i in range(len(data_list)-1):
+      start_point = data_list[i]
+      if start_point.is_hurricane() and not start_point.is_in_state(florida_polygons, spatial_index)[0]:
+        end_point = data_list[i+1]
+        line = LineString([start_point.point, end_point.point])
+        line_in_state = spatial_index_check_line(line, florida_polygons, spatial_index)
+        if line_in_state[0]:
+          polygon = line_in_state[1]
+          landfall = get_landfall(hurricane, start_point, end_point, polygon)
+          if landfall is not None:
+            landfall_list.append(landfall)
 
   return landfall_list
 
@@ -216,13 +244,15 @@ def main():
   end_time = time.time()
   print(f"Loaded hurricane data in {end_time - start_time:.2f} seconds.")
 
+  spatial_index = create_spatial_index(florida_polygons)
+
   start_time = time.time()
-  landfall_list = get_landfall_data(florida_polygons, hurricane_list)
+  landfall_list = get_landfall_data_2(florida_polygons, hurricane_list, spatial_index)
   end_time = time.time()
   print(f"Processed {len(landfall_list)} landfall detections in {end_time - start_time:.2f} seconds.")
 
   save_landfall_data(landfall_list, landfall_output_path)
-  save_builtin_hurricane_data(hurricane_list, florida_polygons, builtin_landfall_output_path)
+  # save_builtin_hurricane_data(hurricane_list, florida_polygons, builtin_landfall_output_path)
 
 if __name__ == "__main__":
   main()
