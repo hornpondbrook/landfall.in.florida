@@ -1,17 +1,18 @@
-## setup
+## get start
 
-```bash
-python3 -m venv env
-source env/bin/activate
-pip install geopandas
-pip install rtree
-```
-
-generate output `data/landfall_output.txt`
-
-```bash
-python3 main.py
-```
+* setup
+  ```bash
+  python3 -m venv env
+  source env/bin/activate
+  pip install geopandas
+  pip install rtree
+  ```
+* download `Florida_Shoreline_(1_to_12%2C000_Scale).geojson` from
+[Florida Shoreline (1 to 12,000 Scale)](https://hub.arcgis.com/datasets/myfwc::florida-shoreline-1-to-12000-scale/about) and save in `data/` folder
+* generate output `data/landfall_output.txt`
+  ```bash
+  python3 main.py
+  ```
 
 ## algorithm
 

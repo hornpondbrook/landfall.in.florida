@@ -214,3 +214,5 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+data/Florida_Shoreline_(1_to_12%2C000_Scale).geojson
