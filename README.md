@@ -1,9 +1,17 @@
 ## setup
 
+```bash
 python3 -m venv env
 source env/bin/activate
 pip install geopandas
 pip install rtree
+```
+
+generate output `data/landfall_output.txt`
+
+```bash
+python3 main.py
+```
 
 ## algorithm
 
