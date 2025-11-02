@@ -12,6 +12,7 @@ landfall_output_path = "data/landfall_output.txt"
 builtin_landfall_output_path = "data/builtin_landfall_output.txt"
 
 start_year = 1900
+end_year = 2025
 spatial_index = None
 
 def create_spatial_index(polygons):
@@ -27,7 +28,8 @@ def spatial_index_check(point, polygons, spatial_index):
     
     # Only check actual polygons for candidates
     for i in possible_indices:
-        if point.within(polygons[i]):
+        # if point.within(polygons[i]):
+        if polygons[i].contains(point):
             return (True, polygons[i])
     return (False, None)
 
@@ -60,6 +62,7 @@ class HurricaneData:
     if self.in_florida[0] is False:
       # self.in_florida = any(self.point.within(polygon) for polygon in polygons)
       self.in_florida = spatial_index_check(self.point, polygons, spatial_index)
+      # print(f"{self.date} {self.time} Point {self.point} in Florida: {self.in_florida[0]}")
     return self.in_florida
 
   def __str__(self):
@@ -103,7 +106,7 @@ def get_hurricane_data():
         if col1.startswith("AL"):
           if current_hurricane_header is not None:
             result.append(current_hurricane_header)
-          if int(col1[-4:]) >= start_year:
+          if int(col1[-4:]) >= start_year and int(col1[-4:]) < end_year:
             current_hurricane_header = HurricaneHeader(row[1].strip(), int(col1[-4:]), [])
           else:
             current_hurricane_header = None
@@ -141,6 +144,7 @@ def get_landfall(hurricane, start_point, end_point, polygon):
       elif intersection.geom_type == "MultiLineString":
         intersection_point = list(list(intersection.geoms)[0].coords)[0]
 
+      # print(f"Intersection found for hurricane {hurricane.name} {hurricane.year} between {start_point.point} and {end_point.point} at {intersection_point}")
       if intersection_point is not None:
         ratio = Point(intersection_point).distance(start_point.point) / line.length
         start_datetime = datetime.strptime(start_point.date + start_point.time, "%Y%m%d%H%M")
@@ -181,13 +185,26 @@ def get_landfall_data(florida_polygons, hurricane_list, spatial_index):
 
   return landfall_list
 
+def is_duplicate_landfall(last_landfall, name, year, lat, lon):
+  if last_landfall is not None:
+    if (last_landfall.name == name and
+        last_landfall.year == year and
+        last_landfall.lat == lat and
+        last_landfall.lon == lon):
+      return True
+  return False
+
 def get_landfall_data_2(florida_polygons, hurricane_list, spatial_index):
   landfall_list = []
 
   for hurricane in hurricane_list:
     data_list = hurricane.data_list
     for i in range(len(data_list)-1):
+      last_landfall = landfall_list[-1] if len(landfall_list) > 0 else None
       start_point = data_list[i]
+      if is_duplicate_landfall(last_landfall, hurricane.name, hurricane.year, start_point.lat, start_point.lon):
+        continue
+
       if start_point.is_hurricane() and not start_point.is_in_state(florida_polygons, spatial_index)[0]:
         end_point = data_list[i+1]
         line = LineString([start_point.point, end_point.point])
@@ -196,6 +213,8 @@ def get_landfall_data_2(florida_polygons, hurricane_list, spatial_index):
           polygon = line_in_state[1]
           landfall = get_landfall(hurricane, start_point, end_point, polygon)
           if landfall is not None:
+            if is_duplicate_landfall(last_landfall, landfall.name, landfall.year, landfall.lat, landfall.lon):
+              continue
             landfall_list.append(landfall)
 
   return landfall_list
